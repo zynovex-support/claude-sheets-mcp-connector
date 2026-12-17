@@ -50,11 +50,14 @@ export function neutralize(value: string): string {
 	return FORMULA_PREFIX.test(cleaned) ? `'${cleaned}` : cleaned;
 }
 
+/**
+ * Returns an error message when row 1 is not the expected header, or null when it matches.
+ * The message never repeats the sheet's actual first row, which may contain real data.
+ */
 export function headerMismatch(headerRow: unknown[] | undefined): string | null {
-	const actual = (headerRow ?? []).map((v) => String(v ?? "").trim());
-	const expected = [...HEADERS];
-	const ok = expected.every((h, i) => actual[i]?.toLowerCase() === h.toLowerCase());
-	return ok ? null : `Expected header row ${JSON.stringify(expected)} but found ${JSON.stringify(actual)}`;
+	const actual = (headerRow ?? []).map((v) => String(v ?? "").trim().toLowerCase());
+	const ok = HEADERS.every((h, i) => actual[i] === h.toLowerCase());
+	return ok ? null : `Row 1 of the sheet must be exactly: ${HEADERS.join(" | ")}.`;
 }
 
 /**

@@ -78,6 +78,11 @@ describe("sheet parsing and search", () => {
 		expect(isTruncated(big.slice(0, MAX_ROWS_SCANNED + 1))).toBe(false);
 		expect(rowsToContacts(big)).toHaveLength(MAX_ROWS_SCANNED);
 	});
+	it("never echoes the sheet's real first row in the error", () => {
+		const msg = headerMismatch(["Jane Secret", "jane@private.example", "+1 555 0000"]) ?? "";
+		expect(msg).not.toContain("Jane");
+		expect(msg).not.toContain("jane@private.example");
+	});
 	it("treats a sheet with exactly the maximum number of rows as full", () => {
 		const rows = (n: number) => [[...HEADERS], ...Array.from({ length: n }, (_, i) => [`n${i}`, `e${i}@x.co`])];
 		expect(isFull(rows(MAX_ROWS_SCANNED - 1))).toBe(false);
@@ -88,7 +93,8 @@ describe("sheet parsing and search", () => {
 	});
 	it("detects a changed header row", () => {
 		expect(headerMismatch(sheet[0])).toBeNull();
-		expect(headerMismatch(["Email", "Name"])).toMatch(/Expected header row/);
+		expect(headerMismatch([" name ", "EMAIL", "Phone", "Company", "Notes", "Created At"])).toBeNull();
+		expect(headerMismatch(["Email", "Name"])).toMatch(/Row 1 of the sheet must be exactly/);
 		expect(headerMismatch(undefined)).not.toBeNull();
 	});
 });

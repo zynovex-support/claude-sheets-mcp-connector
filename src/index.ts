@@ -46,6 +46,8 @@ export function createServer(env: Env) {
 		async ({ query, limit }) =>
 			withSheet(env, async (token) => {
 				const values = await readRows(fetch, token, env.SPREADSHEET_ID, env.SHEET_NAME);
+				const mismatch = headerMismatch(values[0]);
+				if (mismatch) return fail(`The sheet's columns changed, so results would be mislabeled. ${mismatch}`);
 				const matches = searchContacts(rowsToContacts(values), query, limit);
 				return ok({
 					total_matches_returned: matches.length,
@@ -73,7 +75,7 @@ export function createServer(env: Env) {
 					);
 				}
 				const mismatch = headerMismatch(values[0]);
-				if (mismatch) return fail(`Sheet layout changed, nothing was written. ${mismatch}`);
+				if (mismatch) return fail(`The sheet's columns changed; nothing was written. ${mismatch}`);
 				const dup = findDuplicate(rowsToContacts(values), input.email);
 				if (dup) return fail(`A contact with this email already exists (row ${dup.row}); nothing was written.`);
 				const range = await appendRow(fetch, token, env.SPREADSHEET_ID, env.SHEET_NAME, toRow(input, new Date()));
