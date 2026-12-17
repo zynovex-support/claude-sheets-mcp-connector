@@ -10,6 +10,8 @@ https://github.com/user-attachments/assets/df962db7-12db-493f-84fc-814189a32a06
 
 *76-second walkthrough recorded in claude.ai: search, an approved add, a refused duplicate, and a delete request Claude cannot carry out ([screenshot](docs/delete-refused.png)).*
 
+**Case study:** [three bugs found in review, fixed test-first](docs/case-study-hardening.md) (reproduce, failing test, fix, passing test).
+
 ## What it can and cannot do
 
 | Tool | What it does |
