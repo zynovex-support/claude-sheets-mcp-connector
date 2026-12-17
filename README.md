@@ -1,60 +1,87 @@
 # Contacts Sheet connector (remote MCP for Claude)
 
-A small remote MCP server that lets Claude (claude.ai **custom connector**) **search** and **add** contacts in one Google Sheet used as a simple CRM. Runs on Cloudflare Workers (free plan is enough for a small team).
+[![test](https://github.com/zynovex-support/claude-sheets-mcp-connector/actions/workflows/test.yml/badge.svg)](https://github.com/zynovex-support/claude-sheets-mcp-connector/actions/workflows/test.yml)
+
+A small remote MCP server that lets Claude (claude.ai **custom connector**) **search** and **add** contacts in one Google Sheet used as a simple CRM. It runs on Cloudflare Workers.
+
+> Independent demo project, not client work. All data in the demo sheet and recording is made up.
 
 ## What it can and cannot do
 
 | Tool | What it does |
 |---|---|
-| `search_contacts` | Read-only. Every word of the query must appear in name, email, phone, company or notes. Max 25 results. |
-| `add_contact` | Appends **one** row. Refuses duplicates (same email); refuses to write if the header row changed or the sheet exceeds 5,000 rows (duplicates could not be verified). |
+| `search_contacts` | Read-only. Every word of the query must appear in name, email, phone, company or notes. Returns at most 25 rows. |
+| `add_contact` | Appends **one** row. Refuses a duplicate email, refuses to write if the header row changed or the sheet already holds 5,000 contacts, and only reports success when Google confirms exactly one new row. |
 
-There is no update, delete, clear or batch tool, and the code never calls those Sheets endpoints, so Claude **cannot** delete or bulk-change data. The spreadsheet ID and tab are fixed on the server; Claude cannot point the connector at another file or range.
+- There is no update, delete, clear or batch tool, and the code never calls those Sheets endpoints. Unknown tool fields (for example a `rows` array) are rejected.
+- The spreadsheet ID and tab are fixed on the server; Claude cannot point the connector at another file or range.
+- `ALLOW_WRITES` must be `"true"` for `add_contact` to work. Set it to anything else to make the connector read-only immediately.
+- Each call adds one contact. Claude can still call the tool several times in one conversation; to approve every write, set `add_contact` to **Needs approval** in Claude's connector tool permissions.
 
 ## Security model (no keys in code)
 
-- **Two secrets, both stored encrypted in Cloudflare** (`wrangler secret put`), never in the repo:
-  - `CONNECTOR_API_KEYS` – the key Claude sends as `Authorization: Bearer …` (set in Claude's connector settings). Comma-separate two keys to rotate without downtime.
-  - `GOOGLE_SERVICE_ACCOUNT` – a Google service account JSON key. The service account is a robot identity that can open **only** the one sheet you share with it, nothing else in your Google Drive.
-- **Claude never sees the Google credential.** It only talks to this server.
-- Keys are compared in constant time; requests without a valid key get `401` before any Google call.
-- **Spreadsheet formula injection is blocked.** Values are written with `valueInputOption=RAW`, so Sheets never evaluates them; text starting with `=` or `@` also gets a `'` prefix to stay safe if the sheet is exported to CSV. Phone numbers like `+1 415…` are stored unchanged.
-- **Sheet contents are treated as data.** Tool descriptions tell the model that cell values are not instructions.
+Two secrets, both stored encrypted in Cloudflare (`wrangler secret put`), never in the repo:
 
-## Sheet layout
+- `CONNECTOR_API_KEYS`: the key Claude sends with every request. Requests without a valid key get `401` before any Google call. Comma-separate two keys to rotate without downtime. Keys are compared in constant time.
+- `GOOGLE_SERVICE_ACCOUNT`: a Google service-account JSON key. The service account can open only the files you share with it, so share just this one spreadsheet (Google can't limit it to a single tab, so keep the CRM in its own file).
 
-Tab `Contacts`, row 1 exactly: `Name | Email | Phone | Company | Notes | Created At`.
+Claude never sees the Google credential. Values are written with `valueInputOption=RAW`, so Sheets never evaluates them as formulas; text starting with `=` or `@` also gets a `'` prefix in case the sheet is exported to CSV. Tool descriptions tell the model that cell values are data, not instructions.
 
-## Setup (about 15 minutes, no coding)
+## Sheet requirements
 
-1. **Google Cloud** (free, no billing needed): create a project → enable *Google Sheets API* → *IAM & Admin → Service accounts* → create one → *Keys → Add key → JSON* (downloads a file).
-2. **Share the sheet** with the service account's email (looks like `name@project.iam.gserviceaccount.com`) as **Editor**. Share nothing else.
-3. **Cloudflare** (free account):
-   ```bash
-   npm install
-   npx wrangler login
-   # edit wrangler.jsonc: SPREADSHEET_ID (from the sheet URL) and SHEET_NAME
-   npx wrangler secret put GOOGLE_SERVICE_ACCOUNT < service-account.json
-   openssl rand -base64 36 | tr -d '/+=\n' | tee connector-key.txt | npx wrangler secret put CONNECTOR_API_KEYS
-   npx wrangler deploy
-   ```
-   Then delete the downloaded JSON key file from your computer.
-4. **Claude**: *Settings → Connectors → Add custom connector* → URL `https://<worker>.<subdomain>.workers.dev/mcp` → authentication **API key**, header `Authorization: Bearer` → paste the key from `connector-key.txt`. (On Team/Enterprise plans an Owner adds it.)
+- One dedicated spreadsheet with a tab (default `Contacts`) whose row 1 is exactly: `Name | Email | Phone | Company | Notes | Created At`.
+- One continuous table starting at A1: no side tables, footers or blank rows in between.
+- Up to 5,000 contacts. Email is the duplicate key and is required.
 
-**Rotate the key**: set `CONNECTOR_API_KEYS` to `new,old`, update Claude, then set it to `new` only. **Revoke Google access**: delete the service-account key in Google Cloud or un-share the sheet.
+## Setup
 
-## Cost
+**1. Google Cloud** (no billing needed for the Sheets API): create a project, enable the *Google Sheets API*, then under *IAM & Admin → Service accounts* create a service account and add a JSON key.
 
-Cloudflare Workers free plan: 100,000 requests/day; when exceeded, requests fail instead of being billed. Measured CPU per request is 1–5 ms steady state; the first request on a fresh instance can reach ~12 ms, slightly over the free plan's 10 ms limit, so an occasional cold request may fail and Claude retries. If that ever becomes noticeable, Workers Paid ($5/month) removes it. Google Sheets API is free.
+**2. Share the spreadsheet** with the service account's email (`…@….iam.gserviceaccount.com`) as **Editor**. Share nothing else with it.
+
+**3. Cloudflare Workers** (Node 22):
+
+```bash
+npm ci --ignore-scripts
+npx wrangler login
+# In wrangler.jsonc set SPREADSHEET_ID (from the sheet URL), SHEET_NAME and ALLOW_WRITES.
+npx wrangler secret put GOOGLE_SERVICE_ACCOUNT < ~/Downloads/your-service-account.json
+shred -u ~/Downloads/your-service-account.json   # or delete it securely; the copy in Cloudflare is enough
+openssl rand -base64 36 | tr -d '/+=\n'; echo     # copy this value, it is your connector key
+npx wrangler secret put CONNECTOR_API_KEYS        # paste the same value when prompted
+npx wrangler deploy
+```
+
+Keep the connector key in a password manager; it is not stored anywhere else.
+
+**4. Claude**: *Settings → Connectors → Add custom connector*, URL `https://<worker>.<subdomain>.workers.dev/mcp`. Depending on the dialog you see:
+
+- **Authentication → API key**, *Send as* `Authorization: Bearer`: paste only the key (Claude adds `Bearer `).
+- **Request headers**: add header `Authorization` with value `Bearer <your key>` (include `Bearer ` and the space yourself).
+
+On Team and Enterprise plans an Owner adds the connector, and everyone who uses it shares the same key. Then open the connector's tool permissions and set `add_contact` to **Needs approval** if you want to confirm each write.
+
+### Rotate or revoke
+
+- **Rotate the connector key**: set `CONNECTOR_API_KEYS` to `new,old`, update Claude, then set it to `new`.
+- **Stop writes now**: set `ALLOW_WRITES` to `false` and redeploy.
+- **Cut off Google access**: un-share the spreadsheet or delete the service-account key in Google Cloud.
+
+## Cost and limits
+
+- Google Sheets API: free; normal per-minute quotas apply.
+- Cloudflare Workers Free: 100,000 requests per day and 10 ms of CPU per request; over the daily limit requests fail instead of being billed. On a Workers Paid demo account we measured 1–5 ms CPU per request once warm and up to about 12 ms on a fresh instance. That has not been tested on the Free plan, so test it at your sheet size; Workers Paid starts at $5 a month if needed.
+- Search scans up to 5,000 rows on every call.
 
 ## Tests
 
 ```bash
-npm test             # validation, formula injection, search, duplicates, API-key check, JWT signing, token caching, Sheets calls
+npm test            # input validation, formula text, search, duplicates, header and capacity guards,
+                    # write receipts, API-key check and rotation, JWT signing, token caching
 npm run type-check
 ```
 
-An alternative "Sign in with Google" (OAuth, per-user access) version is on the `google-oauth` branch.
+CI runs both on every push. An alternative "Sign in with Google" (OAuth, per-user access) version is on the `google-oauth` branch.
 
 ## Credits
 
