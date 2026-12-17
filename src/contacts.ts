@@ -14,7 +14,8 @@ export type Contact = {
 	createdAt: string;
 };
 
-export const searchInput = z.object({
+// Strict objects reject unknown fields (for example a smuggled "rows" array) instead of silently dropping them.
+export const searchInput = z.strictObject({
 	query: z
 		.string()
 		.trim()
@@ -26,7 +27,7 @@ export const searchInput = z.object({
 
 const field = (max: number) => z.string().trim().max(max);
 
-export const addInput = z.object({
+export const addInput = z.strictObject({
 	name: field(120).min(1).describe("Full name of the contact."),
 	email: z.string().trim().toLowerCase().max(254).pipe(z.email()).describe("Email address; used to detect duplicates."),
 	phone: field(40)
@@ -108,4 +109,9 @@ export function findDuplicate(contacts: Contact[], email: string): Contact | und
 
 export function toRow(input: AddInput, now: Date): string[] {
 	return [input.name, input.email, input.phone, input.company, input.notes, now.toISOString()].map(neutralize);
+}
+
+/** Writes are off unless ALLOW_WRITES is exactly "true", so a missing setting fails safe. */
+export function writesEnabled(flag: string | undefined): boolean {
+	return flag?.trim().toLowerCase() === "true";
 }

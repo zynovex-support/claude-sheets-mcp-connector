@@ -7,7 +7,9 @@
   "workers_dev": true,
   "vars": {
     "SPREADSHEET_ID": "YOUR_SPREADSHEET_ID",
-    "SHEET_NAME": "Contacts"
+    "SHEET_NAME": "Contacts",
+    // Set to "true" to allow add_contact. Anything else makes the connector read-only.
+    "ALLOW_WRITES": "true"
   },
   // Secrets (never in this file): CONNECTOR_API_KEYS, GOOGLE_SERVICE_ACCOUNT
   "observability": { "enabled": true }

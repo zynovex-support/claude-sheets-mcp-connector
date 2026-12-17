@@ -12,6 +12,7 @@ import {
 	searchContacts,
 	searchInput,
 	toRow,
+	writesEnabled,
 } from "./contacts";
 import { appendRow, readRows, UpstreamError } from "./sheets";
 
@@ -66,8 +67,11 @@ export function createServer(env: Env) {
 			inputSchema: addInput,
 			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
 		},
-		async (input) =>
-			withSheet(env, async (token) => {
+		async (input) => {
+			if (!writesEnabled(env.ALLOW_WRITES)) {
+				return fail("Adding contacts is switched off on this server (ALLOW_WRITES). Nothing was written.");
+			}
+			return withSheet(env, async (token) => {
 				const values = await readRows(fetch, token, env.SPREADSHEET_ID, env.SHEET_NAME);
 				if (isFull(values)) {
 					return fail(
@@ -86,7 +90,8 @@ export function createServer(env: Env) {
 					);
 				}
 				return ok({ added: true, range: receipt.range });
-			}),
+			});
+		},
 	);
 
 	return server;

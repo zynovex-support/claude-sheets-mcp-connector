@@ -12,6 +12,7 @@ import {
 	searchContacts,
 	searchInput,
 	toRow,
+	writesEnabled,
 } from "../src/contacts";
 import { appendRow, readRows } from "../src/sheets";
 
@@ -51,6 +52,15 @@ describe("input validation", () => {
 	it("caps search limit", () => {
 		expect(() => searchInput.parse({ query: "a", limit: 1000 })).toThrow();
 		expect(searchInput.parse({ query: "a" }).limit).toBe(10);
+	});
+	it("rejects unknown fields instead of silently dropping them", () => {
+		expect(() => addInput.parse({ name: "x", email: "a@b.co", rows: [{ name: "y" }] })).toThrow();
+		expect(() => searchInput.parse({ query: "a", sheet: "Other" })).toThrow();
+	});
+	it("keeps writes off unless explicitly enabled", () => {
+		expect(writesEnabled("true")).toBe(true);
+		expect(writesEnabled(" TRUE ")).toBe(true);
+		for (const v of [undefined, "", "false", "yes", "1"]) expect(writesEnabled(v)).toBe(false);
 	});
 	it("schemas expose no delete/update fields", () => {
 		expect(Object.keys(addInput.shape).sort()).toEqual(["company", "email", "name", "notes", "phone"]);
