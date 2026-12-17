@@ -6,7 +6,7 @@ A small remote MCP server that lets Claude (claude.ai **custom connector**) **se
 
 > Independent demo project, not client work. All data in the demo sheet and recording is made up.
 
-[![76-second walkthrough: search, approved add, duplicate refused, delete not possible](docs/demo-thumbnail.png)](https://github.com/zynovex-support/claude-sheets-mcp-connector/releases/download/v1.0.0/claude-sheets-mcp-demo.mp4)
+https://github.com/user-attachments/assets/df962db7-12db-493f-84fc-814189a32a06
 
 *76-second walkthrough recorded in claude.ai: search, an approved add, a refused duplicate, and a delete request Claude cannot carry out ([screenshot](docs/delete-refused.png)).*
 
