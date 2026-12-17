@@ -117,11 +117,22 @@ describe("Sheets client", () => {
 		expect((calls[0].init?.headers as Record<string, string>).Authorization).toBe("Bearer tok");
 	});
 	it("appends exactly one row with RAW input", async () => {
-		const { f, calls } = fakeFetch([Response.json({ updates: { updatedRange: "Contacts!A5:F5" } })]);
-		expect(await appendRow(f, "tok", "S", "Contacts", ["a", "b", "c", "d", "e", "f"])).toBe("Contacts!A5:F5");
+		const { f, calls } = fakeFetch([Response.json({ updates: { updatedRange: "Contacts!A5:F5", updatedRows: 1 } })]);
+		expect(await appendRow(f, "tok", "S", "Contacts", ["a", "b", "c", "d", "e", "f"])).toEqual({
+			confirmed: true,
+			range: "Contacts!A5:F5",
+		});
 		expect(calls[0].url).toContain(":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS");
 		expect(calls[0].init?.method).toBe("POST");
 		expect(JSON.parse(String(calls[0].init?.body))).toEqual({ values: [["a", "b", "c", "d", "e", "f"]] });
+	});
+	it.each([
+		["an empty body", {}],
+		["no updated range", { updates: { updatedRows: 1 } }],
+		["more than one row updated", { updates: { updatedRows: 2, updatedRange: "Contacts!A5:F6" } }],
+	])("does not report success when Google returns %s", async (_label, body) => {
+		const { f } = fakeFetch([Response.json(body)]);
+		expect((await appendRow(f, "tok", "S", "Contacts", ["a", "b", "c", "d", "e", "f"])).confirmed).toBe(false);
 	});
 	it("refuses rows with the wrong shape", async () => {
 		const { f, calls } = fakeFetch([]);

@@ -78,8 +78,14 @@ export function createServer(env: Env) {
 				if (mismatch) return fail(`The sheet's columns changed; nothing was written. ${mismatch}`);
 				const dup = findDuplicate(rowsToContacts(values), input.email);
 				if (dup) return fail(`A contact with this email already exists (row ${dup.row}); nothing was written.`);
-				const range = await appendRow(fetch, token, env.SPREADSHEET_ID, env.SHEET_NAME, toRow(input, new Date()));
-				return ok({ added: true, range });
+				const receipt = await appendRow(fetch, token, env.SPREADSHEET_ID, env.SHEET_NAME, toRow(input, new Date()));
+				if (!receipt.confirmed) {
+					// Do not retry automatically: the row may already be there.
+					return fail(
+						"Google did not confirm the write, so it is unknown whether the row was added. Search for this email before trying again.",
+					);
+				}
+				return ok({ added: true, range: receipt.range });
 			}),
 	);
 

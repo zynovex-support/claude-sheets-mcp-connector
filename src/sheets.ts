@@ -37,17 +37,24 @@ export async function readRows(f: Fetch, token: string, spreadsheetId: string, s
 	return Array.isArray(body.values) ? body.values : [];
 }
 
-/** Appends exactly one row. RAW input means Sheets never parses the text as a formula. */
+export type AppendReceipt = { confirmed: boolean; range?: string };
+
+/**
+ * Appends exactly one row. RAW input means Sheets never parses the text as a formula.
+ * The write only counts as confirmed when Google reports exactly one updated row.
+ */
 export async function appendRow(
 	f: Fetch,
 	token: string,
 	spreadsheetId: string,
 	sheet: string,
 	row: string[],
-): Promise<string | undefined> {
+): Promise<AppendReceipt> {
 	if (row.length !== HEADERS.length) throw new Error("Refusing to append a row with an unexpected shape");
 	const range = encodeURIComponent(`${quoteSheet(sheet)}!A:${lastCol}`);
 	const url = `${SHEETS}/${encodeURIComponent(spreadsheetId)}/values/${range}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`;
 	const body = await call(f, token, url, { method: "POST", body: JSON.stringify({ values: [row] }) });
-	return body?.updates?.updatedRange;
+	const updatedRange: unknown = body?.updates?.updatedRange;
+	const confirmed = body?.updates?.updatedRows === 1 && typeof updatedRange === "string" && updatedRange.length > 0;
+	return { confirmed, range: typeof updatedRange === "string" ? updatedRange : undefined };
 }
