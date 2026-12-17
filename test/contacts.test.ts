@@ -4,6 +4,7 @@ import {
 	findDuplicate,
 	HEADERS,
 	headerMismatch,
+	isFull,
 	isTruncated,
 	MAX_ROWS_SCANNED,
 	neutralize,
@@ -76,6 +77,14 @@ describe("sheet parsing and search", () => {
 		expect(isTruncated(big)).toBe(true);
 		expect(isTruncated(big.slice(0, MAX_ROWS_SCANNED + 1))).toBe(false);
 		expect(rowsToContacts(big)).toHaveLength(MAX_ROWS_SCANNED);
+	});
+	it("treats a sheet with exactly the maximum number of rows as full", () => {
+		const rows = (n: number) => [[...HEADERS], ...Array.from({ length: n }, (_, i) => [`n${i}`, `e${i}@x.co`])];
+		expect(isFull(rows(MAX_ROWS_SCANNED - 1))).toBe(false);
+		expect(isFull(rows(MAX_ROWS_SCANNED))).toBe(true);
+		// The last allowed row must still be visible to search and duplicate checks.
+		const all = rowsToContacts(rows(MAX_ROWS_SCANNED));
+		expect(all[all.length - 1].email).toBe(`e${MAX_ROWS_SCANNED - 1}@x.co`);
 	});
 	it("detects a changed header row", () => {
 		expect(headerMismatch(sheet[0])).toBeNull();

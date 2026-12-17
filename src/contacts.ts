@@ -57,6 +57,14 @@ export function headerMismatch(headerRow: unknown[] | undefined): string | null 
 	return ok ? null : `Expected header row ${JSON.stringify(expected)} but found ${JSON.stringify(actual)}`;
 }
 
+/**
+ * True when the sheet already holds the maximum number of data rows this connector can scan.
+ * Adding one more would create a row that search and the duplicate check can never see.
+ */
+export function isFull(values: unknown[][]): boolean {
+	return values.length >= MAX_ROWS_SCANNED + 1;
+}
+
 /** True when the bounded read may have cut off rows (search incomplete, duplicate check unsafe). */
 export function isTruncated(values: unknown[][]): boolean {
 	return values.length > MAX_ROWS_SCANNED + 1;

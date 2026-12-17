@@ -5,6 +5,7 @@ import {
 	addInput,
 	findDuplicate,
 	headerMismatch,
+	isFull,
 	isTruncated,
 	MAX_ROWS_SCANNED,
 	rowsToContacts,
@@ -66,8 +67,10 @@ export function createServer(env: Env) {
 		async (input) =>
 			withSheet(env, async (token) => {
 				const values = await readRows(fetch, token, env.SPREADSHEET_ID, env.SHEET_NAME);
-				if (isTruncated(values)) {
-					return fail(`Sheet has more than ${MAX_ROWS_SCANNED} rows, so duplicates cannot be checked; nothing was written.`);
+				if (isFull(values)) {
+					return fail(
+						`Sheet already has ${MAX_ROWS_SCANNED} or more contacts, the most this connector can check for duplicates; nothing was written.`,
+					);
 				}
 				const mismatch = headerMismatch(values[0]);
 				if (mismatch) return fail(`Sheet layout changed, nothing was written. ${mismatch}`);
