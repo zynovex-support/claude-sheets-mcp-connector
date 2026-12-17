@@ -1,0 +1,30 @@
+{
+	"name": "sheets-mcp-connector",
+	"version": "0.0.1",
+	"private": true,
+	"scripts": {
+		"deploy": "wrangler deploy",
+		"dev": "wrangler dev",
+		"start": "wrangler dev",
+		"cf-typegen": "wrangler types",
+		"type-check": "tsc --noEmit",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/server": "2.3.1",
+		"agents": "^0.29.0",
+		"zod": "^4.4.3"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "^4.20260628.1",
+		"typescript": "6.0.3",
+		"vitest": "^5.1.2",
+		"wrangler": "^4.105.0"
+	},
+	"allowScripts": {
+		"workerd@1.20261210.1": true,
+		"esbuild@0.28.2": true,
+		"sharp@0.35.5": true,
+		"core-js-pure": false
+	}
+}

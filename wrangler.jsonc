@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "claude-sheets-connector",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "vars": {
+    "SPREADSHEET_ID": "YOUR_SPREADSHEET_ID",
+    "SHEET_NAME": "Contacts"
+  },
+  // Secrets (never in this file): CONNECTOR_API_KEYS, GOOGLE_SERVICE_ACCOUNT
+  "observability": { "enabled": true }
+}
