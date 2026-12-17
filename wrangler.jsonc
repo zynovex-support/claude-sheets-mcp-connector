@@ -6,9 +6,15 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "vars": {
+    // Must equal the public MCP URL; every issued token is bound to it.
+    "MCP_RESOURCE": "https://claude-sheets-connector.<your-subdomain>.workers.dev/mcp",
     "SPREADSHEET_ID": "YOUR_SPREADSHEET_ID",
-    "SHEET_NAME": "Contacts"
+    "SHEET_NAME": "Contacts",
+    // Comma-separated Google accounts allowed to connect. Empty = nobody.
+    "ALLOWED_EMAILS": "you@example.com",
+    "HOSTED_DOMAIN": ""
   },
-  // Secrets (never in this file): CONNECTOR_API_KEYS, GOOGLE_SERVICE_ACCOUNT
-  "observability": { "enabled": true }
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "<your-kv-namespace-id>" }],
+  "observability": { "enabled": true },
+  "dev": { "port": 8788 }
 }

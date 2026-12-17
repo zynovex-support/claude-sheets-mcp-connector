@@ -51,3 +51,31 @@ export async function appendRow(
 	const body = await call(f, token, url, { method: "POST", body: JSON.stringify({ values: [row] }) });
 	return body?.updates?.updatedRange;
 }
+
+export type GoogleTokens = { accessToken: string; refreshToken?: string; expiresAt: number };
+
+/** Returns a usable access token, refreshing it with the stored refresh token when it is (nearly) expired. */
+export async function freshAccessToken(
+	f: Fetch,
+	tokens: GoogleTokens,
+	clientId: string,
+	clientSecret: string,
+	now = Date.now(),
+): Promise<string> {
+	if (tokens.expiresAt - 60_000 > now) return tokens.accessToken;
+	if (!tokens.refreshToken) throw new UpstreamError("Google session expired; reconnect the connector", 401);
+	const res = await f("https://oauth2.googleapis.com/token", {
+		method: "POST",
+		headers: { "Content-Type": "application/x-www-form-urlencoded" },
+		body: new URLSearchParams({
+			client_id: clientId,
+			client_secret: clientSecret,
+			grant_type: "refresh_token",
+			refresh_token: tokens.refreshToken,
+		}).toString(),
+	});
+	if (!res.ok) throw new UpstreamError("Google token refresh failed; reconnect the connector", 401);
+	const body = (await res.json()) as { access_token?: string };
+	if (!body.access_token) throw new UpstreamError("Google token refresh returned no token", 401);
+	return body.access_token;
+}

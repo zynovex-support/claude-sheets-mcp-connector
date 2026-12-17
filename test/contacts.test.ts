@@ -4,15 +4,17 @@ import {
 	findDuplicate,
 	HEADERS,
 	headerMismatch,
+	isAllowed,
 	isTruncated,
 	MAX_ROWS_SCANNED,
 	neutralize,
+	parseAllowlist,
 	rowsToContacts,
 	searchContacts,
 	searchInput,
 	toRow,
 } from "../src/contacts";
-import { appendRow, readRows } from "../src/sheets";
+import { appendRow, freshAccessToken, readRows, UpstreamError } from "../src/sheets";
 
 const sheet = [
 	[...HEADERS],
@@ -84,6 +86,20 @@ describe("sheet parsing and search", () => {
 	});
 });
 
+describe("allowlist", () => {
+	const list = parseAllowlist(" Boss@Example.com, ops@example.com ,");
+	it("requires a verified, listed email", () => {
+		expect(isAllowed("boss@example.com", true, list)).toBe(true);
+		expect(isAllowed("BOSS@example.com", true, list)).toBe(true);
+		expect(isAllowed("boss@example.com", false, list)).toBe(false);
+		expect(isAllowed("intruder@example.com", true, list)).toBe(false);
+		expect(isAllowed(undefined, true, list)).toBe(false);
+	});
+	it("an empty allowlist denies everyone", () => {
+		expect(isAllowed("boss@example.com", true, parseAllowlist(""))).toBe(false);
+	});
+});
+
 type Call = { url: string; init?: RequestInit };
 function fakeFetch(responses: Response[]) {
 	const calls: Call[] = [];
@@ -116,5 +132,29 @@ describe("Sheets client", () => {
 	it("does not leak Google error bodies", async () => {
 		const { f } = fakeFetch([new Response("secret details", { status: 403 })]);
 		await expect(readRows(f, "tok", "S", "Contacts")).rejects.toThrow("Google Sheets API returned HTTP 403");
+	});
+});
+
+describe("token refresh", () => {
+	const now = 1_000_000;
+	it("reuses a valid token without network calls", async () => {
+		const { f, calls } = fakeFetch([]);
+		expect(await freshAccessToken(f, { accessToken: "a", expiresAt: now + 600_000 }, "id", "sec", now)).toBe("a");
+		expect(calls).toHaveLength(0);
+	});
+	it("refreshes an expired token", async () => {
+		const { f, calls } = fakeFetch([Response.json({ access_token: "b" })]);
+		const tok = await freshAccessToken(f, { accessToken: "a", refreshToken: "r", expiresAt: now }, "id", "sec", now);
+		expect(tok).toBe("b");
+		expect(String(calls[0].init?.body)).toContain("grant_type=refresh_token");
+	});
+	it("asks to reconnect when refresh is impossible", async () => {
+		const { f } = fakeFetch([new Response("", { status: 400 }), new Response("", { status: 400 })]);
+		await expect(freshAccessToken(f, { accessToken: "a", expiresAt: now }, "id", "sec", now)).rejects.toBeInstanceOf(
+			UpstreamError,
+		);
+		await expect(
+			freshAccessToken(f, { accessToken: "a", refreshToken: "r", expiresAt: now }, "id", "sec", now),
+		).rejects.toThrow(/refresh failed/);
 	});
 });

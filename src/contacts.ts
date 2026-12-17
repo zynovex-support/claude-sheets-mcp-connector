@@ -98,3 +98,17 @@ export function findDuplicate(contacts: Contact[], email: string): Contact | und
 export function toRow(input: AddInput, now: Date): string[] {
 	return [input.name, input.email, input.phone, input.company, input.notes, now.toISOString()].map(neutralize);
 }
+
+export function parseAllowlist(raw: string | undefined): Set<string> {
+	return new Set(
+		(raw ?? "")
+			.split(",")
+			.map((s) => s.trim().toLowerCase())
+			.filter(Boolean),
+	);
+}
+
+export function isAllowed(email: string | undefined, verified: boolean | undefined, allowlist: Set<string>): boolean {
+	if (!email || verified !== true || allowlist.size === 0) return false;
+	return allowlist.has(email.trim().toLowerCase());
+}

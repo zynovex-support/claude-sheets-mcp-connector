@@ -1,27 +1,45 @@
+import { env } from "cloudflare:workers";
+import OAuthProvider from "@cloudflare/workers-oauth-provider";
 import { McpServer } from "@modelcontextprotocol/server";
-import { createMcpHandler } from "agents/mcp";
-import { isAuthorized, serviceAccountToken } from "./auth";
+import { createMcpHandler, getMcpAuthContext } from "agents/mcp";
 import {
 	addInput,
 	findDuplicate,
 	headerMismatch,
 	isTruncated,
 	MAX_ROWS_SCANNED,
+	parseAllowlist,
 	rowsToContacts,
 	searchContacts,
 	searchInput,
 	toRow,
 } from "./contacts";
-import { appendRow, readRows, UpstreamError } from "./sheets";
+import { GoogleHandler } from "./google-handler";
+import { appendRow, freshAccessToken, readRows, UpstreamError } from "./sheets";
+
+// Encrypted by the OAuth provider and stored with the grant; never sent to the MCP client.
+export type Props = {
+	name: string;
+	email: string;
+	accessToken: string;
+	refreshToken?: string;
+	expiresAt: number;
+};
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
 
 const ok = (data: unknown): ToolResult => ({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }] });
 const fail = (message: string): ToolResult => ({ content: [{ type: "text", text: message }], isError: true });
 
-async function withSheet(env: Env, fn: (token: string) => Promise<ToolResult>): Promise<ToolResult> {
+async function withSheet<T>(fn: (token: string) => Promise<T>): Promise<T | ToolResult> {
+	const props = getMcpAuthContext()?.props as Props | undefined;
+	// Re-check on every call so removing someone from ALLOWED_EMAILS takes effect immediately.
+	if (!props?.email || !parseAllowlist(env.ALLOWED_EMAILS).has(props.email.toLowerCase())) {
+		return fail("This Google account is not allowed to use this connector.");
+	}
 	try {
-		return await fn(await serviceAccountToken(fetch, env.GOOGLE_SERVICE_ACCOUNT));
+		const token = await freshAccessToken(fetch, props, env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET);
+		return await fn(token);
 	} catch (e) {
 		if (e instanceof UpstreamError) return fail(e.message);
 		console.error("tool error", e instanceof Error ? e.name : "unknown");
@@ -29,7 +47,7 @@ async function withSheet(env: Env, fn: (token: string) => Promise<ToolResult>): 
 	}
 }
 
-export function createServer(env: Env) {
+function createServer() {
 	const server = new McpServer({ name: "Contacts Sheet", version: "1.0.0" });
 
 	server.registerTool(
@@ -43,7 +61,7 @@ export function createServer(env: Env) {
 			annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 		},
 		async ({ query, limit }) =>
-			withSheet(env, async (token) => {
+			withSheet(async (token) => {
 				const values = await readRows(fetch, token, env.SPREADSHEET_ID, env.SHEET_NAME);
 				const matches = searchContacts(rowsToContacts(values), query, limit);
 				return ok({
@@ -64,7 +82,7 @@ export function createServer(env: Env) {
 			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
 		},
 		async (input) =>
-			withSheet(env, async (token) => {
+			withSheet(async (token) => {
 				const values = await readRows(fetch, token, env.SPREADSHEET_ID, env.SHEET_NAME);
 				if (isTruncated(values)) {
 					return fail(`Sheet has more than ${MAX_ROWS_SCANNED} rows, so duplicates cannot be checked; nothing was written.`);
@@ -81,17 +99,18 @@ export function createServer(env: Env) {
 	return server;
 }
 
-const unauthorized = () =>
-	new Response(JSON.stringify({ error: "unauthorized" }), {
-		status: 401,
-		headers: { "Content-Type": "application/json", "WWW-Authenticate": 'Bearer realm="mcp"' },
-	});
+const mcpHandler = createMcpHandler(createServer);
 
-export default {
-	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-		const url = new URL(request.url);
-		if (url.pathname !== "/mcp") return new Response("Not found", { status: 404 });
-		if (!(await isAuthorized(request.headers.get("Authorization"), env.CONNECTOR_API_KEYS))) return unauthorized();
-		return createMcpHandler(() => createServer(env))(request, env, ctx);
+export default new OAuthProvider<Env>({
+	apiHandler: {
+		fetch(request: Request, env: Env, ctx: ExecutionContext) {
+			return mcpHandler(request, env, ctx);
+		},
 	},
-} satisfies ExportedHandler<Env>;
+	apiRoute: "/mcp",
+	authorizeEndpoint: "/authorize",
+	clientRegistrationEndpoint: "/register",
+	defaultHandler: GoogleHandler as any,
+	tokenEndpoint: "/token",
+	resourceMetadata: { resource: env.MCP_RESOURCE },
+});
