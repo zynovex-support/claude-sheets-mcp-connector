@@ -79,9 +79,12 @@ On Team and Enterprise plans an Owner adds the connector, and everyone who uses 
 npm test            # input validation, formula text, search, duplicates, header and capacity guards,
                     # write receipts, API-key check and rotation, JWT signing, token caching
 npm run type-check
+# Against a deployed test sheet: 16 live checks (auth, tools list, add, read back, duplicate,
+# formula text, missing delete/update/batch tools, strict input, nothing written on rejects)
+MCP_URL=https://<worker>.<subdomain>.workers.dev/mcp MCP_KEY=<connector key> node scripts/smoke.mjs
 ```
 
-CI runs both on every push. An alternative "Sign in with Google" (OAuth, per-user access) version is on the `google-oauth` branch.
+CI runs the unit tests and type check on every push. An alternative "Sign in with Google" (OAuth, per-user access) version is on the `google-oauth` branch.
 
 ## Credits
 
